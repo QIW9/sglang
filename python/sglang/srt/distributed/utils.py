@@ -129,6 +129,12 @@ def get_pp_indices(
             ) from err
         if len(partitions) != pp_size:
             raise ValueError(f"{len(partitions)=} does not match {pp_size=}.")
+        for rank, num_layers in enumerate(partitions):
+            if num_layers < 0:
+                raise ValueError(
+                    f"SGLANG_PP_LAYER_PARTITION assigns {num_layers} layers to "
+                    f"PP rank {rank}. Layer counts must be non-negative."
+                )
         if sum(partitions) != num_hidden_layers:
             raise ValueError(f"{sum(partitions)=} does not match {num_hidden_layers=}.")
         start_layer = sum(partitions[:pp_rank])

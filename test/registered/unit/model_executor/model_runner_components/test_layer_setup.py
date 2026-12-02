@@ -20,6 +20,19 @@ from sglang.test.test_utils import CustomTestCase
 register_cpu_ci(est_time=11, suite="base-a-test-cpu")
 
 
+class TestPipelineLayerPartition(CustomTestCase):
+    def test_rejects_negative_layer_count(self):
+        """A negative count can hide an overflowing stage even when the total matches."""
+        with patch.dict(os.environ, {"SGLANG_PP_LAYER_PARTITION": "5,-1"}):
+            with self.assertRaisesRegex(ValueError, "SGLANG_PP_LAYER_PARTITION"):
+                get_pp_indices(num_hidden_layers=4, pp_rank=0, pp_size=2)
+
+    def test_accepts_empty_stage(self):
+        with patch.dict(os.environ, {"SGLANG_PP_LAYER_PARTITION": "0,4"}):
+            self.assertEqual(get_pp_indices(4, 0, 2), (0, 0))
+            self.assertEqual(get_pp_indices(4, 1, 2), (0, 4))
+
+
 class TestComputeAttentionAndMoeLayers(CustomTestCase):
     def test_pipeline_placeholders_preserve_global_layer_ids(self):
         local_attention = SimpleNamespace()
