@@ -79,7 +79,18 @@ class Qwen25Detector(BaseFormatDetector):
         Streaming incremental parsing for Qwen 2.5 tool calls.
         Uses base class implementation with buffering to handle partial end tokens.
         """
+        leading_text = ""
+        if self.current_tool_id == -1:
+            self._buffer += new_text
+            new_text = ""
+            bot_pos = self._buffer.find(self.bot_token)
+            if bot_pos > 0:
+                leading_text = self._buffer[:bot_pos]
+                self._buffer = self._buffer[bot_pos:]
+
         result = super().parse_streaming_increment(new_text, tools)
+        if leading_text:
+            result.normal_text = leading_text + result.normal_text
 
         # Handle partial end tokens that are streamed character by character
         if result.normal_text:

@@ -6055,6 +6055,69 @@ class TestQwen25Detector(unittest.TestCase):
         streamed += self.detector.finish(self.tools).normal_text
         self.assertEqual(streamed, text)
 
+    def _stream_segments(self, chunks):
+        """Feed chunks as the server does and return the content and each call's arguments."""
+        content, args = "", {}
+        results = []
+        for chunk in chunks:
+            results += self.detector.parse_streaming_segments(chunk, self.tools)
+        results += self.detector.finish_streaming_segments(self.tools)
+        for result in results:
+            content += result.normal_text
+            for item in result.calls:
+                args[item.tool_index] = args.get(item.tool_index, "") + (
+                    item.parameters or ""
+                )
+        return content, args
+
+    def test_streaming_keeps_leading_text_in_any_chunking(self):
+        """Text before the first <tool_call> reaches the client however it is chunked."""
+        leading = "I will look up the city of Paris.\n"
+        call = (
+            '<tool_call>\n{"name": "get_current_weather", "arguments": '
+            '{"city": "Paris", "state": "FR", "unit": "celsius"}}\n</tool_call>'
+        )
+        text = leading + call
+        for name, chunks in {
+            "one chunk": [text],
+            "first token, then the rest": [text[:1], text[1:]],
+            "split inside the start tag": [text[:40], text[40:]],
+            "split before the start tag newline": [text[:45], text[45:]],
+            "four characters at a time": [
+                text[i : i + 4] for i in range(0, len(text), 4)
+            ],
+            "character by character": list(text),
+        }.items():
+            with self.subTest(chunking=name):
+                self.setUp()
+                content, args = self._stream_segments(chunks)
+                self.assertEqual(content, leading)
+                self.assertEqual(sorted(args), [0])
+                self.assertEqual(json.loads(args[0])["city"], "Paris")
+
+    def test_streaming_markup_between_tool_calls_stays_out_of_content(self):
+        """Only text before the first call is content, not the markup between calls."""
+        call = (
+            '{"name": "get_current_weather", "arguments": '
+            '{"city": "%s", "state": "X", "unit": "celsius"}}'
+        )
+        text = (
+            "Checking.\n"
+            f"<tool_call>\n{call % 'NYC'}\n</tool_call>\n"
+            f"<tool_call>\n{call % 'LA'}\n</tool_call>"
+        )
+        for name, chunks in {
+            "one chunk": [text],
+            "character by character": list(text),
+        }.items():
+            with self.subTest(chunking=name):
+                self.setUp()
+                content, args = self._stream_segments(chunks)
+                self.assertEqual(content, "Checking.\n")
+                self.assertEqual(sorted(args), [0, 1])
+                self.assertEqual(json.loads(args[0])["city"], "NYC")
+                self.assertEqual(json.loads(args[1])["city"], "LA")
+
 
 class TestGemma4Detector(CustomTestCase):
     def setUp(self):
