@@ -105,6 +105,34 @@ class ServingCompletionTestCase(unittest.TestCase):
 
     # ---------- prompt-handling ----------
 
+    def test_validate_request_prompt_formats(self):
+        for prompt, ok in (
+            ("!", True),
+            ([0], True),
+            ([[0]], True),
+            ([0, 1], True),
+            (["!"], True),
+            ([], False),
+            ("", False),
+            ([""], False),
+            ([[]], False),
+            (["!", ""], False),
+            ([[0], []], False),
+        ):
+            with self.subTest(prompt=prompt):
+                req = CompletionRequest(model="x", prompt=prompt)
+                error = self.sc._validate_request(req)
+                if ok:
+                    self.assertIsNone(error)
+                else:
+                    self.assertEqual(error, "Prompt cannot be empty")
+
+        internal, _ = self.sc._convert_to_internal_request(
+            CompletionRequest(model="x", prompt=[0])
+        )
+        self.assertEqual(internal.input_ids, [0])
+        self.assertIsNone(internal.text)
+
     def test_cache_salt_and_extra_key_remain_distinct(self):
         req = CompletionRequest(
             model="x",
